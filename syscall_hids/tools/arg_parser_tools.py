@@ -37,6 +37,11 @@ def check_args(args):
         raise ValueError(f"threshold_percentile={args.threshold_percentile}: must be 0 < threshold_percentile <= 100")
     if hasattr(args, "seq_step") and not 0 < args.seq_step <= args.seq_len:
         raise ValueError(f"seq_step={args.seq_step}, seq_len={args.seq_len}: must be 0 < seq_step <= seq_len")
+    for name in ("lr_patience", "early_stop_patience"):
+        if getattr(args, name, None) is not None and getattr(args, name) < 1:
+            raise ValueError(f"{name}={getattr(args, name)}: must be >= 1 or None")
+    if hasattr(args, "lr_factor") and not 0 < args.lr_factor < 1:
+        raise ValueError(f"lr_factor={args.lr_factor}: must be 0 < lr_factor < 1")
     if hasattr(args, "ram_soft_limit_percent") and not args.ram_soft_limit_percent < args.ram_hard_limit_percent:
         raise ValueError(
             f"ram_soft_limit_percent={args.ram_soft_limit_percent} must be less than "

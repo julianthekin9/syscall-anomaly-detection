@@ -115,6 +115,12 @@ def build_default_arg_parser() -> configargparse.ArgumentParser:
     group.add_argument("--batch_size", type=int, default=32, help="Batch size")
     group.add_argument("--lr", type=float, default=1e-4, help="Learning rate (Adam)")
     group.add_argument("--max_num_epochs", type=int, default=100, help="Number of epochs")
+    group.add_argument("--lr_patience", type=int_or_none, default=None,
+                       help="Epochs without val loss improvement before lr *= lr_factor (once; None: off)")
+    group.add_argument("--lr_factor", type=float, default=0.1, help="lr multiplier on a val loss plateau")
+    group.add_argument("--early_stop_patience", type=int_or_none, default=None,
+                       help="Epochs without val loss improvement after the lr reduction before stopping (None: off); "
+                            "with lr_patience or early_stop_patience set, the final model is the epoch with the lowest val loss")
     _add_bool(group, "--restart_latest", False, "Resume training from {model_dir}/<service>.pt if it exists")
 
     group = parser.add_argument_group("Scoring and threshold")

@@ -31,6 +31,9 @@ seq_step: 32  # window step for training/calibration (< seq_len => overlap)
 batch_size: 32
 lr: 1.0e-4
 max_num_epochs: 15
+lr_patience: 3          # val loss plateau epochs before lr *= lr_factor (once; null: off)
+lr_factor: 0.1
+early_stop_patience: 3  # plateau epochs after the lr reduction before stopping (null: off)
 restart_latest: false  # resume training from {model_dir}/<service>.pt
 
 # --- Scoring and threshold ---

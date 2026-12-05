@@ -110,6 +110,50 @@ def save_epoch_checkpoint(
     return path
 
 
+class PlateauController:
+    """Зниження lr на плато val loss і рання зупинка.
+
+    Плато — епохи без зменшення val loss відносно найкращого значення. Після lr_patience епох плато
+    lr один раз множиться на lr_factor; далі після early_stop_patience епох плато навчання зупиняється.
+    Без lr_patience відразу діє лише рання зупинка. Запам'ятовує епоху з найменшим val loss.
+    """
+
+    def __init__(self, args, start_epoch: int, lr_reduced: bool):
+        self.lr_patience = args.lr_patience
+        self.lr_factor = args.lr_factor
+        self.early_stop_patience = args.early_stop_patience
+        self.lr_reduced = lr_reduced or self.lr_patience is None
+        self.best_loss = float("inf")
+        self.best_epoch: int | None = None
+        self.plateau_start = start_epoch  # епоха, від якої рахується поточне плато
+
+    def step(self, epoch_num: int, val_loss: float, optimizer: torch.optim.Optimizer) -> bool:
+        """Обробляє val loss епохи; повертає True, якщо навчання треба зупинити."""
+        if val_loss < self.best_loss:
+            self.best_loss, self.best_epoch = val_loss, epoch_num
+            self.plateau_start = epoch_num
+            return False
+        plateau = epoch_num - self.plateau_start
+        if not self.lr_reduced:
+            if plateau >= self.lr_patience:
+                for group in optimizer.param_groups:
+                    group["lr"] *= self.lr_factor
+                self.lr_reduced = True
+                self.plateau_start = epoch_num  # плато після зниження рахується заново
+                logging.info(
+                    f"Epoch {epoch_num}: val loss plateau for {plateau} epochs, "
+                    f"lr reduced to {optimizer.param_groups[0]['lr']:.3g}"
+                )
+            return False
+        if self.early_stop_patience is not None and plateau >= self.early_stop_patience:
+            logging.info(
+                f"Epoch {epoch_num}: val loss plateau for {plateau} epochs, early stopping "
+                f"(best val loss {self.best_loss:.4f} at epoch {self.best_epoch})"
+            )
+            return True
+        return False
+
+
 def _log_threshold(metrics_logger: MetricsLogger, epoch: int, threshold: float, args) -> None:
     metrics_logger.log({
         "mode": "threshold", "epoch": epoch, "threshold": threshold, "percentile": args.threshold_percentile,
@@ -198,6 +242,15 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
             f"increase --max_num_epochs to continue training."
         )
 
+    plateau: PlateauController | None = None
+    if args.lr_patience is not None or args.early_stop_patience is not None:
+        # при відновленні lr з optimizer_state уже знижений, якщо менший за args.lr
+        plateau = PlateauController(args, start_epoch, lr_reduced=optimizer.param_groups[0]["lr"] < args.lr)
+        logging.info(
+            f"Plateau: lr_patience={args.lr_patience}, lr_factor={args.lr_factor}, "
+            f"early_stop_patience={args.early_stop_patience}, lr already reduced: {plateau.lr_reduced}"
+        )
+
     threshold: float | None = None
     test_metrics: dict | None = None
     history: dict[str, list[float]] = {
@@ -208,8 +261,11 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
 
     logging.info("===========TRAINING===========")
     step = start_epoch * len(train_loader)
+    last_epoch_num = start_epoch
     for epoch in range(start_epoch, args.max_num_epochs):
         epoch_num = epoch + 1
+        last_epoch_num = epoch_num
+        stop = False
         epoch_start = time.perf_counter()
         model.train()
         total_loss = 0.0
@@ -264,6 +320,8 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
             history["val_loss_syscall"].append(val_metrics["loss_syscall"])
             history["train_precision_syscall"].append(train_metrics["precision_syscall"])
             history["val_precision_syscall"].append(val_metrics["precision_syscall"])
+            if plateau is not None:
+                stop = plateau.step(epoch_num, val_metrics["loss_syscall"], optimizer)
         else:
             epoch_time = time.perf_counter() - epoch_start
             logging.debug(
@@ -296,13 +354,27 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
             vocabs, vocab_sizes, threshold, args, git_commit,
         )
         logging.debug(f"[{service_name}] epoch {epoch_num} checkpoint saved to {ckpt_path}")
+        if stop:
+            break
 
     if history["epoch"]:
         plot_path = plot_training_curves(service_name, history, args.plots_dir)
         if plot_path:
             logging.info(f"[{service_name}] per-epoch metrics plot saved to {plot_path}")
 
-    epochs_trained = max(start_epoch, args.max_num_epochs)
+    epochs_trained = max(start_epoch, last_epoch_num)
+    if plateau is not None and plateau.best_epoch is not None and plateau.best_epoch != last_epoch_num:
+        # фінальна модель — епоха з найменшим val loss; поріг і test перераховуються для неї
+        best_path = os.path.join(args.checkpoints_dir, service_name, f"{service_name}_epoch_{plateau.best_epoch:03d}.pt")
+        best_checkpoint = torch.load(best_path, map_location=device)
+        model.load_state_dict(best_checkpoint["model_state"])
+        optimizer.load_state_dict(best_checkpoint["optimizer_state"])
+        epochs_trained = plateau.best_epoch
+        threshold = None
+        logging.info(
+            f"[{service_name}] restored the epoch {plateau.best_epoch} checkpoint "
+            f"with the lowest val loss {plateau.best_loss:.4f} ({best_path})"
+        )
     if threshold is None:
         threshold, test_metrics = calibrate_and_evaluate(
             service_name, model, val_loader, test_loader, device, ("final",), args
