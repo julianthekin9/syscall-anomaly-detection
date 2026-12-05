@@ -10,5 +10,6 @@ SYSCALL_COLUMN_INDEX = 2
 DIRECTION_COLUMN_INDEX = 3
 PARAMS_BEGIN_INDEX = 4  # everything after this index is syscall parameters
 MIN_RAW_FIELDS = 4
+TID_PREFIX = "tid="  # необов'язковий перший параметр: id потоку (не враховується в arg_count)
 
 RECORDING_EXTENSION = ".sc"

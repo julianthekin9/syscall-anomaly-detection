@@ -37,7 +37,7 @@ python experiments/lid_ds/convert.py --rebalance DATASET_LIDDS/PHP_CWE-434
 | то же, часть до эксплойта | отбрасывается |
 | `test/normal_and_attack/*.zip` без эксплойта | пропускается (`skipped` в манифесте) |
 
-- Строка `ts uid pid process tid syscall dir params` (8 колонок) превращается в `ts process syscall dir params`, то есть в формат eBPF-коллектора.
+- Строка `ts uid pid process tid syscall dir params` (8 колонок) превращается в `ts process syscall dir tid=N params`: формат eBPF-коллектора плюс токен `tid=` для `hids-train --per_thread true` (в `arg_count` он не входит). Датасеты, сконвертированные раньше, `tid=` не содержат.
 - zip читается потоково, `.sc` целиком в память не загружается.
 - `manifest.json` в каждом сценарии хранит для каждой записи источник, время эксплойта, число строк в каждом выходном файле и статус. По нему можно восстановить, откуда взялся каждый файл.
 - Записи с эксплойтом в training/validation пропускаются и помечаются в манифесте.

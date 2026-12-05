@@ -7,7 +7,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from syscall_hids.data.datasets import SequenceDataset, TestSequenceDataset
-from syscall_hids.data.sequences import build_normal_sequences, build_test_sequences
+from syscall_hids.data.sequences import PAD_TARGET, build_normal_sequences, build_test_sequences
 from syscall_hids.data.vocab import build_vocab
 from syscall_hids.modules.models import ARCHITECTURE_VERSION, ModelHParams, SyscallLSTM
 from syscall_hids.tools import resource_guard
@@ -39,6 +39,13 @@ def load_resume_checkpoint(
         logging.warning(
             f"[{service_name}] WARNING: vocab_sizes in checkpoint {checkpoint['vocab_sizes']} "
             f"do not match the current {vocab_sizes}: cannot resume, starting from scratch."
+        )
+        return None
+
+    if checkpoint.get("per_thread", False) != args.per_thread:
+        logging.warning(
+            f"[{service_name}] WARNING: checkpoint per_thread differs from the arguments: "
+            f"cannot resume, starting from scratch."
         )
         return None
 
@@ -80,6 +87,7 @@ def build_checkpoint(
         "feature_order": model.feature_order,
         "hparams": model.hparams.to_dict(),
         "seq_len": args.seq_len,
+        "per_thread": args.per_thread,
         "window_agg": args.window_agg,
         "window_agg_quantile": args.window_agg_quantile,
         "threshold": threshold,
@@ -170,6 +178,7 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
     logging.info("===========LOADING INPUT DATA===========")
     logging.info(f"\n=== Service: {service_name} ===")
     logging.info(f"features: {'+'.join(args.features)}")
+    logging.info(f"per_thread: {args.per_thread}")
 
     vocabs = build_vocab(service_name, args.dataset_root, args.vocab_dir, use_cache=not args.force_rebuild_vocab)
     vocab_sizes = {name: len(vocab) for name, vocab in vocabs.items()}
@@ -182,6 +191,7 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
         features=args.features,
         arg_count_buckets=args.arg_count_buckets,
         ram_check_every_n_recordings=args.ram_check_every_n_recordings,
+        per_thread=args.per_thread,
     )
     X_train, y_train = build_normal_sequences(service_name, vocabs, "train", args.seq_len, args.seq_step, **data_kwargs)
     X_val, y_val = build_normal_sequences(service_name, vocabs, "val", args.seq_len, args.seq_step, **data_kwargs)
@@ -273,7 +283,9 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
             x, y = x.to(device), y.to(device)
             optimizer.zero_grad()
             logits_syscall = model(x)
-            loss = F.cross_entropy(logits_syscall.reshape(-1, logits_syscall.size(-1)), y[..., 0].reshape(-1))
+            loss = F.cross_entropy(
+                logits_syscall.reshape(-1, logits_syscall.size(-1)), y[..., 0].reshape(-1), ignore_index=PAD_TARGET
+            )
             loss.backward()
             optimizer.step()
             loss_value = loss.item()

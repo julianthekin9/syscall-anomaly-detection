@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 
 from syscall_hids.data.datasets import SequenceDataset, TestSequenceDataset
 from syscall_hids.data.parsing import read_recording
-from syscall_hids.data.sequences import build_test_sequences, encode_recording, make_sequences
+from syscall_hids.data.sequences import build_test_sequences, recording_windows
 from syscall_hids.modules.models import SyscallLSTM
 from syscall_hids.modules.scoring import aggregate_window_scores, compute_step_scores
 from syscall_hids.tools import resource_guard
@@ -32,8 +32,9 @@ def score_log_file(
     if not lines:
         raise ValueError(f"Can't parse any line from {log_path}")
 
-    encoded = encode_recording(vocabs, lines, *checkpoint_features(checkpoint))
-    X, y = make_sequences(encoded, seq_len, seq_len)
+    X, y = recording_windows(
+        vocabs, lines, *checkpoint_features(checkpoint), seq_len, seq_len, checkpoint.get("per_thread", False)
+    )
     if len(X) == 0:
         raise ValueError(f"Log shorter than {seq_len + 1} events — not enough events for new window.")
 
@@ -106,6 +107,7 @@ def main() -> None:
         X_test, y_test, window_is_attack = build_test_sequences(
             args.service, vocabs, seq_len, seq_len,
             args.dataset_root, features, arg_count_buckets, args.ram_check_every_n_recordings,
+            per_thread=checkpoint.get("per_thread", False),
         )
         if len(X_test) == 0:
             print(f"[{args.service}] test split is empty or shorter than SEQ_LEN+1")

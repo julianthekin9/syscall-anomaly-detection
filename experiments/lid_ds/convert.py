@@ -12,7 +12,8 @@ Output: <OUT>/<scenario>/training/*.sc
         <OUT>/<scenario>/test/abnormal/*.sc
         <OUT>/<scenario>/manifest.json
 
-Output line format (same as the eBPF collector): "ts_ns process syscall dir params".
+Output line format: "ts_ns process syscall dir tid=N params" (the eBPF collector format plus the
+optional tid= token used by hids-train --per_thread).
 
 Attack recordings: test/abnormal receives only the segment from the first
 exploit (time.exploit[].absolute) to the end of the recording, one file per recording.
@@ -44,7 +45,7 @@ class Recording(NamedTuple):
     open: Callable[[], zipfile.ZipFile]
 
 # LID-DS 2021 columns (dataloader/syscall_2021.py)
-LID_TS, LID_PROCESS, LID_SYSCALL, LID_DIRECTION, LID_PARAMS = 0, 3, 5, 6, 7
+LID_TS, LID_PROCESS, LID_TID, LID_SYSCALL, LID_DIRECTION, LID_PARAMS = 0, 3, 4, 5, 6, 7
 LID_MAX_SPLIT = 7
 
 
@@ -57,7 +58,7 @@ def convert_line(raw: str) -> tuple[int, str] | None:
         ts_ns = int(fields[LID_TS])
     except ValueError:
         return None
-    parts = [fields[LID_TS], fields[LID_PROCESS], fields[LID_SYSCALL], fields[LID_DIRECTION]]
+    parts = [fields[LID_TS], fields[LID_PROCESS], fields[LID_SYSCALL], fields[LID_DIRECTION], f"tid={fields[LID_TID]}"]
     if len(fields) > LID_PARAMS and fields[LID_PARAMS]:
         parts.append(fields[LID_PARAMS])
     return ts_ns, " ".join(parts) + "\n"

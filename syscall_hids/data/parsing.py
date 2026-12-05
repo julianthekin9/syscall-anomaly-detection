@@ -9,6 +9,7 @@ class ParsedLine:
     process_name: str
     direction: str
     arg_count: int
+    tid: int | None = None
 
 
 def parse_log_line(line: str) -> ParsedLine | None:
@@ -29,7 +30,16 @@ def parse_log_line(line: str) -> ParsedLine | None:
     except IndexError:
         return None
 
-    arg_count = max(0, len(fields) - fmt.PARAMS_BEGIN_INDEX)
+    params_begin = fmt.PARAMS_BEGIN_INDEX
+    tid: int | None = None
+    if len(fields) > params_begin and fields[params_begin].startswith(fmt.TID_PREFIX):
+        try:
+            tid = int(fields[params_begin][len(fmt.TID_PREFIX):])
+        except ValueError:
+            return None
+        params_begin += 1
+
+    arg_count = max(0, len(fields) - params_begin)
 
     return ParsedLine(
         timestamp=timestamp_ns / 1e9,
@@ -37,6 +47,7 @@ def parse_log_line(line: str) -> ParsedLine | None:
         process_name=process_name,
         direction=direction,
         arg_count=arg_count,
+        tid=tid,
     )
 
 

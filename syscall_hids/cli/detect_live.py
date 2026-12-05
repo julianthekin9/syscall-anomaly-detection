@@ -65,6 +65,9 @@ def main() -> None:
     else:
         model, checkpoint = load_model(args.service, device, args.model_dir)
 
+    if checkpoint.get("per_thread", False):
+        raise SystemExit("per_thread checkpoints are not supported by hids-detect yet: the collector does not record tid")
+
     vocabs = checkpoint["vocabs"]
     seq_len = checkpoint["seq_len"]
     window_agg = checkpoint["window_agg"]

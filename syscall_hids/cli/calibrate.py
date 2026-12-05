@@ -244,6 +244,8 @@ def recording_step_scores(
     Позиції вікон для часу — window_starts (та сама формула, що в make_sequences, звірено тестом).
     """
     seq_len = checkpoint["seq_len"]
+    if checkpoint.get("per_thread", False):
+        raise ValueError("per_thread checkpoints are not supported by hids-calibrate / hids-np yet")
     lines = read_recording(str(path))
     if len(lines) < seq_len + 1:
         return None

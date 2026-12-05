@@ -6,6 +6,7 @@ import torch.nn.functional as F
 from sklearn.metrics import classification_report, roc_auc_score
 from torch.utils.data import DataLoader
 
+from syscall_hids.data.sequences import PAD_TARGET
 from syscall_hids.modules.models import SyscallLSTM
 from syscall_hids.modules.scoring import aggregate_window_scores, compute_step_scores
 from syscall_hids.tools.visualization import plot_roc_curve
@@ -47,12 +48,14 @@ def evaluate_metrics(
 
             target_syscall = y[..., 0].reshape(-1)
             loss_syscall = F.cross_entropy(
-                logits_syscall.reshape(-1, logits_syscall.size(-1)), target_syscall, reduction="sum"
+                logits_syscall.reshape(-1, logits_syscall.size(-1)), target_syscall,
+                reduction="sum", ignore_index=PAD_TARGET,
             )
             total_loss_syscall += loss_syscall.item()
-            total_steps += target_syscall.numel()
+            valid = target_syscall != PAD_TARGET
+            total_steps += int(valid.sum())
             pred_syscall = logits_syscall.argmax(dim=-1).reshape(-1)
-            _update_confusion(cm_syscall, target_syscall.cpu(), pred_syscall.cpu(), vocab_size_syscall)
+            _update_confusion(cm_syscall, target_syscall[valid].cpu(), pred_syscall[valid].cpu(), vocab_size_syscall)
 
     loss_syscall = total_loss_syscall / total_steps
     return {
