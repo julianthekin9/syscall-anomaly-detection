@@ -192,6 +192,7 @@ def train_one_service(service_name: str, device: torch.device, args, git_commit:
         arg_count_buckets=args.arg_count_buckets,
         ram_check_every_n_recordings=args.ram_check_every_n_recordings,
         per_thread=args.per_thread,
+        pad_short_threads=args.pad_short_threads,
     )
     X_train, y_train = build_normal_sequences(service_name, vocabs, "train", args.seq_len, args.seq_step, **data_kwargs)
     X_val, y_val = build_normal_sequences(service_name, vocabs, "val", args.seq_len, args.seq_step, **data_kwargs)

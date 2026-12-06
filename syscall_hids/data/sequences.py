@@ -69,12 +69,14 @@ def recording_windows(
     seq_len: int,
     step: int,
     per_thread: bool,
+    pad_short_threads: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Вікна одного запису.
 
     per_thread=False: по всьому файлу в порядку строк (потоки перемішані).
-    per_thread=True: окремо для кожного tid. Потік, коротший за seq_len + 1, дає одне вікно з
-    паддингом праворуч (цілі PAD_TARGET); потік з однієї строки не має цілей і пропускається.
+    per_thread=True: окремо для кожного tid. Потік, коротший за seq_len + 1, при pad_short_threads=True дає
+    одне вікно з паддингом праворуч (цілі PAD_TARGET), при pad_short_threads=False пропускається
+    (як у LID-DS: паддингу немає, короткий потік випадає); потік з однієї строки не має цілей і пропускається.
     """
     rows = encode_recording(vocabs, lines, features, arg_count_buckets)
     if not per_thread:
@@ -95,6 +97,8 @@ def recording_windows(
             continue
         if n >= seq_len + 1:
             X, y = make_sequences(thread_rows, seq_len, step)
+        elif not pad_short_threads:
+            continue
         else:
             X = np.zeros((1, seq_len, rows.shape[1]), dtype=_SEQ_DTYPE)
             y = np.full((1, seq_len, 1), PAD_TARGET, dtype=_SEQ_DTYPE)
@@ -116,13 +120,14 @@ def build_normal_sequences(
     arg_count_buckets: int,
     ram_check_every_n_recordings: int,
     per_thread: bool = False,
+    pad_short_threads: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
 
     X_parts: list[np.ndarray] = []
     y_parts: list[np.ndarray] = []
     for i, rec_path in enumerate(recording_files(service_name, split, dataset_root)):
         lines = read_recording(str(rec_path))
-        X, y = recording_windows(vocabs, lines, features, arg_count_buckets, seq_len, step, per_thread)
+        X, y = recording_windows(vocabs, lines, features, arg_count_buckets, seq_len, step, per_thread, pad_short_threads)
         if len(X):
             X_parts.append(X)
             y_parts.append(y)
@@ -149,6 +154,7 @@ def build_test_sequences(
     arg_count_buckets: int,
     ram_check_every_n_recordings: int,
     per_thread: bool = False,
+    pad_short_threads: bool = True,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     
     normal_files, abnormal_files = test_recording_files(service_name, dataset_root)
@@ -160,7 +166,7 @@ def build_test_sequences(
     def process_group(files: list[Path], is_attack: bool) -> None:
         for i, rec_path in enumerate(files):
             lines = read_recording(str(rec_path))
-            X, y = recording_windows(vocabs, lines, features, arg_count_buckets, seq_len, step, per_thread)
+            X, y = recording_windows(vocabs, lines, features, arg_count_buckets, seq_len, step, per_thread, pad_short_threads)
             if not len(X):
                 continue
             X_parts.append(X)

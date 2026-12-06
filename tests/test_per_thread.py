@@ -69,3 +69,16 @@ def test_padded_window_score_uses_real_steps_only(agg: str) -> None:
         torch.testing.assert_close(scores[row : row + 1], expected)
     loss = F.cross_entropy(logits.reshape(-1, 8), targets.reshape(-1), ignore_index=PAD_TARGET)
     assert torch.isfinite(loss)
+
+
+def test_pad_short_threads_false_drops_short_threads() -> None:
+    # потік 1: 10 строк (є вікна), потік 2: 3 строки (коротший за seq_len + 1 = 5), потік 3: 1 строка
+    tids = [1, 2, 1, 1, 2, 1, 1, 2, 1, 1, 1, 1, 1, 3]
+    lines = [_line(i, t) for i, t in enumerate(tids)]
+    rows = encode_recording(VOCABS, lines, FEATURES, 0)
+    X, y = recording_windows(VOCABS, lines, FEATURES, 0, seq_len=4, step=4, per_thread=True, pad_short_threads=False)
+    first = rows[[i for i, t in enumerate(tids) if t == 1]]
+    X1, y1 = make_sequences(first, 4, 4)
+    np.testing.assert_array_equal(X, X1)
+    np.testing.assert_array_equal(y, y1)
+    assert not (y == PAD_TARGET).any()  # паддингу в цілях немає

@@ -25,6 +25,7 @@ EXPECTED_DEFAULTS = {
     "seq_len": 64,
     "seq_step": 32,
     "per_thread": False,
+    "pad_short_threads": True,
     "batch_size": 32,
     "lr": 1e-4,
     "max_num_epochs": 100,

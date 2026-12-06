@@ -111,7 +111,11 @@ def build_default_arg_parser() -> configargparse.ArgumentParser:
     group.add_argument("--seq_len", type=int, default=64, help="Window length (syscall steps)")
     group.add_argument("--seq_step", type=int, default=32, help="Window step on train/val (< seq_len => overlap)")
     _add_bool(group, "--per_thread", False,
-              "Build windows separately for each thread (needs tid= in the traces); short threads are padded")
+              "Build windows separately for each thread (needs tid= in the traces); short threads are padded "
+              "(see --pad_short_threads)")
+    _add_bool(group, "--pad_short_threads", True,
+              "With --per_thread: pad threads shorter than seq_len + 1 on the right (targets masked); "
+              "false: drop them, no padding at all (LID-DS style)")
 
     group = parser.add_argument_group("Training")
     group.add_argument("--batch_size", type=int, default=32, help="Batch size")
